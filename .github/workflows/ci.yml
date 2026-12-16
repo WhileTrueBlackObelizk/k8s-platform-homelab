@@ -66,7 +66,13 @@ jobs:
         run: |
           set -euo pipefail
           kubectl apply -k gitops/apps/demo/overlays/dev
-          kubectl -n demo rollout status deployment/podinfo --timeout=180s
+          if ! kubectl -n demo rollout status deployment/podinfo --timeout=180s; then
+            kubectl -n demo get pods -o wide >&2 || true
+            kubectl -n demo describe pods -l app.kubernetes.io/name=podinfo >&2 || true
+            kubectl -n demo logs -l app.kubernetes.io/name=podinfo --all-containers --tail=200 >&2 || true
+            kubectl -n demo get events --sort-by=.lastTimestamp >&2 || true
+            exit 1
+          fi
           kubectl -n demo get deploy/podinfo svc/podinfo ingress/podinfo hpa/podinfo networkpolicy/podinfo
           kubectl -n demo port-forward svc/podinfo 9898:9898 >/tmp/pf.log 2>&1 &
           pf_pid=$!

@@ -258,7 +258,7 @@ Terraform state for this lab contains the kind client certificate and key. It st
 
 Argo CD and Grafana generate their admin passwords inside the cluster. The commands above read those Secrets. They are not written into git.
 
-The demo ServiceAccount does not mount an API token. The container runs as the image user (`app`, non-root), drops all capabilities, and uses a read-only root filesystem plus an emptyDir on `/tmp`.
+The demo ServiceAccount does not mount an API token. The container runs as the image user (`app`, non-root), drops all capabilities, and uses a read-only root filesystem. emptyDirs cover `/tmp` and `/data` (podinfo's data path).
 
 The NetworkPolicy allows TCP 9898 from namespace `ingress-nginx`, TCP 9797 from namespace `monitoring`, and DNS to `kube-system`. kind's default CNI (kindnet) and k3s's default CNI (Flannel) do not enforce NetworkPolicy. The object is valid and applied. Enforcement needs a CNI such as Calico or Cilium, which is not installed in this lab.
 
