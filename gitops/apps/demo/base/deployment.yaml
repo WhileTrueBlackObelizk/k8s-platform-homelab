@@ -17,7 +17,11 @@ spec:
       serviceAccountName: podinfo
       automountServiceAccountToken: false
       securityContext:
+        # The image USER is the name "app" (uid 100, gid 101).
+        # kubelet rejects runAsNonRoot unless the uid is numeric.
         runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
         seccompProfile:
           type: RuntimeDefault
       containers:
