@@ -1,0 +1,60 @@
+---
+# Installs a single-node k3s server on Ubuntu.
+# Traefik is disabled so the same ingress-nginx class as the kind path can be used.
+# This playbook does not join agents and does not configure HA.
+- name: Install k3s on an Ubuntu homelab host
+  hosts: k3s
+  become: true
+  gather_facts: true
+  vars:
+    k3s_version: v1.37.3+k3s1
+    k3s_exec: server --disable=traefik --write-kubeconfig-mode=600
+
+  tasks:
+    - name: Require Ubuntu
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] == "Debian"
+          - ansible_facts['distribution'] == "Ubuntu"
+        fail_msg: >-
+          This playbook targets Ubuntu.
+          Found {{ ansible_facts['distribution'] | default('unknown') }}.
+
+    - name: Install packages used by the k3s installer
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    # get.k3s.io always serves the current installer script. The Kubernetes
+    # version is pinned with INSTALL_K3S_VERSION, so a checksum of the script
+    # would not pin the release.
+    - name: Download the k3s install script
+      ansible.builtin.get_url:
+        url: https://get.k3s.io
+        dest: /usr/local/src/k3s-install.sh
+        mode: "0755"
+
+    - name: Install the pinned k3s server
+      ansible.builtin.command:
+        argv:
+          - /usr/local/src/k3s-install.sh
+        creates: /usr/local/bin/k3s
+      environment:
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+        INSTALL_K3S_EXEC: "{{ k3s_exec }}"
+      register: k3s_install
+      changed_when: k3s_install.rc == 0
+
+    - name: Report the kubeconfig location
+      ansible.builtin.debug:
+        msg: >-
+          k3s {{ k3s_version }} is installed.
+          Read /etc/rancher/k3s/k3s.yaml with sudo, replace 127.0.0.1
+          with this host's address, and keep that file out of git.
+          Open TCP 6443 on the host firewall if you use the API remotely.
+          k3s already ships metrics-server. Install ingress-nginx yourself
+          if you want the demo Ingress (class nginx) to route.

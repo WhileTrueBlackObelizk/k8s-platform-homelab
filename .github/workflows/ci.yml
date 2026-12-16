@@ -1,0 +1,95 @@
+---
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+
+      - name: Install linters
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install yamllint ansible-lint
+          curl -fsSL -o /tmp/kubeconform.tar.gz \
+            https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          sudo tar -xzf /tmp/kubeconform.tar.gz -C /usr/local/bin kubeconform
+          curl -fsSL -o /tmp/helm.tgz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+          tar -xzf /tmp/helm.tgz -C /tmp
+          sudo mv /tmp/linux-amd64/helm /usr/local/bin/helm
+
+      - name: Lint
+        run: make lint
+
+  kind:
+    name: kind demo
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: homelab
+          node_image: kindest/node:v1.34.11
+          wait: 180s
+
+      - name: Deploy and check the demo app
+        run: |
+          set -euo pipefail
+          kubectl apply -k gitops/apps/demo/overlays/dev
+          if ! kubectl -n demo rollout status deployment/podinfo --timeout=180s; then
+            kubectl -n demo get pods -o wide >&2 || true
+            kubectl -n demo describe pods -l app.kubernetes.io/name=podinfo >&2 || true
+            kubectl -n demo logs -l app.kubernetes.io/name=podinfo --all-containers --tail=200 >&2 || true
+            kubectl -n demo get events --sort-by=.lastTimestamp >&2 || true
+            exit 1
+          fi
+          kubectl -n demo get deploy/podinfo svc/podinfo ingress/podinfo hpa/podinfo networkpolicy/podinfo
+          kubectl -n demo port-forward svc/podinfo 9898:9898 >/tmp/pf.log 2>&1 &
+          pf_pid=$!
+          trap 'kill "$pf_pid" >/dev/null 2>&1 || true' EXIT
+          ok=0
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:9898/healthz; then
+              echo
+              ok=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "podinfo /healthz did not answer" >&2
+            cat /tmp/pf.log >&2
+            kubectl -n demo describe pod -l app.kubernetes.io/name=podinfo >&2
+            kubectl -n demo logs -l app.kubernetes.io/name=podinfo --tail=100 >&2 || true
+            exit 1
+          fi

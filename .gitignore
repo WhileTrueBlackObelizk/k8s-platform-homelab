@@ -1,0 +1,27 @@
+# Terraform. State holds cluster client keys. Never commit it.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+terraform/kubeconfig
+
+# kubeconfigs
+kubeconfig
+*.kubeconfig
+.kube/
+
+# Ansible. Copy inventory.example.ini to inventory.ini locally.
+ansible/inventory.ini
+*.retry
+
+# Editors and OS files
+.DS_Store
+.idea/
+.vscode/
+*.swp
