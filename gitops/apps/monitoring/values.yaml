@@ -1,0 +1,25 @@
+---
+# Homelab overrides for kube-prometheus-stack.
+# `make lint` renders this file with `helm template`. Broken keys fail CI.
+# The chart's own defaults are large. See the README before syncing it.
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+
+grafana:
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL
+      label: grafana_dashboard
+      labelValue: "1"
+
+alertmanager:
+  enabled: true
